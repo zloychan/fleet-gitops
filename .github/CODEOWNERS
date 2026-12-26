@@ -1,0 +1,15 @@
+# Who must review what. With branch protection ("Require review from Code
+# Owners") these lines are the ownership model of the platform.
+# scripts/set-repo-url.sh --codeowners rewrites @platformengr to your user or org.
+
+# Platform team: everything by default, in particular infrastructure, the
+# inventory, ApplicationSets, add-ons, policies and the namespace baseline.
+*                               @zloychan
+
+# Product declarations: the product team proposes, the platform team approves.
+/products/checkout/             @zloychan
+
+# Product deployment config: owned by the product team alone. Production
+# changes additionally wait for the "production" environment approval
+# (.github/workflows/production-gate.yaml).
+/product-deployments/checkout/  @zloychan

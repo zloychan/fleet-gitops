@@ -1,0 +1,69 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "argocd": {
+    "fileMatch": [
+      "^applicationsets/.+\\.yaml$",
+      "^root-app\\.yaml$"
+    ]
+  },
+  "customManagers": [
+    {
+      "description": "Helm charts listed as elements in the platform add-ons ApplicationSet",
+      "customType": "regex",
+      "fileMatch": [
+        "^applicationsets/platform-helm-addons-appset\\.yaml$"
+      ],
+      "matchStrings": [
+        "chart: (?<depName>[^\\s]+)\\s+repoURL: (?<registryUrl>https://[^\\s]+)\\s+targetRevision: (?<currentValue>[^\\s]+)"
+      ],
+      "datasourceTemplate": "helm"
+    },
+    {
+      "description": "Charts from an OCI registry in the add-on list (Envoy Gateway): a '# renovate:' comment above targetRevision names the image",
+      "customType": "regex",
+      "fileMatch": [
+        "^applicationsets/platform-helm-addons-appset\\.yaml$"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+targetRevision: (?<currentValue>\\S+)"
+      ]
+    },
+    {
+      "description": "Versions annotated with a '# renovate:' comment (Argo CD chart in Terraform, tools in CI)",
+      "customType": "regex",
+      "fileMatch": [
+        "^infrastructure/.+\\.tf$",
+        "^infrastructure/cloud/lib/.+\\.sh$"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\s+default\\s*=\\s*\"(?<currentValue>[^\"]+)\"",
+        "ARGOCD_CHART_VERSION=\"?\\$\\{ARGOCD_CHART_VERSION:-(?<currentValue>[^}\"]+)\\}"
+      ],
+      "depNameTemplate": "{{#if depName}}{{depName}}{{else}}argo-cd{{/if}}",
+      "registryUrlTemplate": "{{#if registryUrl}}{{registryUrl}}{{else}}https://argoproj.github.io/argo-helm{{/if}}",
+      "datasourceTemplate": "{{#if datasource}}{{datasource}}{{else}}helm{{/if}}"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Group add-on bumps into one reviewable PR",
+      "matchFileNames": [
+        "applicationsets/**"
+      ],
+      "groupName": "platform add-ons"
+    },
+    {
+      "description": "Argo CD and Terraform providers: one PR, platform review",
+      "matchFileNames": [
+        "infrastructure/**"
+      ],
+      "groupName": "infrastructure"
+    }
+  ]
+}
