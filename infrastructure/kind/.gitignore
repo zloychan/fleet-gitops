@@ -1,0 +1,21 @@
+# Local Terraform data, state, plans and crash logs
+.terraform/
+*.tfstate*
+*.tfplan*
+*.plan
+tfplan*
+crash*.log
+.terraformrc
+terraform.rc
+
+# Local inputs and credentials
+*.tfvars
+*.tfvars.json
+*.tfvars.local
+.env
+.env.*
+*-config
+*-config.lock
+*kubeconfig*
+*.pem
+*.key
