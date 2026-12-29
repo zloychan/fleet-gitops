@@ -1,0 +1,7 @@
+resources:
+  - ../../base
+
+labels:
+  - pairs:
+      environment: dev
+      managed-by: argocd

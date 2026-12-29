@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: fleet-platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Manage the platform namespaces on the dev and prod workload clusters.
+  sourceRepos:
+    - https://github.com/zloychan/fleet-gitops.git
+  # This matches the destination of each generated Application.
+  destinations:
+    - server: https://dev-control-plane:6443
+      namespace: default
+    - server: https://prod-control-plane:6443
+      namespace: default
+  # Namespaces are cluster-scoped. Allow only the names in the shared base.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+      name: platform-system
+    - group: ""
+      kind: Namespace
+      name: observability
+    - group: ""
+      kind: Namespace
+      name: observability-agents
+    - group: ""
+      kind: Namespace
+      name: ingress-system
+    - group: ""
+      kind: Namespace
+      name: cert-manager
+    - group: ""
+      kind: Namespace
+      name: external-secrets
+    - group: ""
+      kind: Namespace
+      name: kyverno
+  namespaceResourceBlacklist:
+    - group: "*"
+      kind: "*"
