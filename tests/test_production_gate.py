@@ -16,6 +16,9 @@ class ProductionGateTest(unittest.TestCase):
             "clusters/prod.yaml",
             "root-app.yaml",
             "addons/namespaces/base/platform-namespaces.yaml",
+            "addons/kyverno-policies/base/protect-platform-baseline.yaml",
+            "addons/kyverno-policies/overlays/prod/kustomization.yaml",
+            "applicationsets/kyverno-policies-appset.yaml",
             "addons/security/policies/overlays/prod/rules/guard.yaml",
             "charts/product-namespace/templates/rbac.yaml",
             "products/checkout/product.yaml",
@@ -33,6 +36,7 @@ class ProductionGateTest(unittest.TestCase):
         for path in (
             "addons/namespaces/overlays/dev/kustomization.yaml",  # PRs #9 and #10
             "addons/security/policies/overlays/dev/rules/test.yaml",
+            "addons/kyverno-policies/overlays/dev/kustomization.yaml",
             "product-deployments/checkout/dev/kustomization.yaml",
             "docs/production.md",
             "infrastructure/README.md",

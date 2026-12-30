@@ -1,0 +1,27 @@
+small:
+  quota:
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.cpu: "2"
+    limits.memory: 4Gi
+    pods: "20"
+  defaultRequest: { cpu: 50m, memory: 64Mi }
+  default: { cpu: 250m, memory: 256Mi }
+medium:
+  quota:
+    requests.cpu: "2"
+    requests.memory: 4Gi
+    limits.cpu: "4"
+    limits.memory: 8Gi
+    pods: "40"
+  defaultRequest: { cpu: 100m, memory: 128Mi }
+  default: { cpu: 500m, memory: 512Mi }
+large:
+  quota:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.cpu: "8"
+    limits.memory: 16Gi
+    pods: "80"
+  defaultRequest: { cpu: 100m, memory: 128Mi }
+  default: { cpu: "1", memory: 1Gi }

@@ -6,8 +6,8 @@
 #   scripts/validate.sh            run every check whose tool is installed
 #   REQUIRE_ALL=1 scripts/validate.sh   fail if an optional tool is missing (CI)
 #
-# Required: python3 (+ pyyaml, jsonschema), helm, kustomize, kubeconform.
-# Optional locally: yamllint, kyverno, terraform, shellcheck.
+# Required: python3 (+ pyyaml, jsonschema), helm, kustomize, kubeconform, kyverno.
+# Optional locally: yamllint, terraform, shellcheck.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -25,7 +25,7 @@ have() {
   if [[ "${REQUIRE_ALL:-0}" == "1" ]]; then fail "$1 is not installed"; else printf '\033[33mSKIP\033[0m %s not installed\n' "$1"; fi
   return 1
 }
-for tool in python3 helm kustomize kubeconform; do
+for tool in python3 helm kustomize kubeconform kyverno; do
   command -v "$tool" >/dev/null 2>&1 || { echo "error: $tool is required" >&2; exit 2; }
 done
 
@@ -47,11 +47,23 @@ section "4. Platform add-on overlays"
 shopt -s nullglob
 for overlay in addons/*/overlays/*/; do
   echo "-> ${overlay}"
-  kustomize build "$overlay" | "${KUBECONFORM[@]}" -ignore-missing-schemas || fail "$overlay"
+  if [[ "$overlay" == addons/kyverno-policies/* ]]; then
+    kustomize build "$overlay" | "${KUBECONFORM[@]}" || fail "$overlay"
+  else
+    kustomize build "$overlay" | "${KUBECONFORM[@]}" -ignore-missing-schemas || fail "$overlay"
+  fi
 done
 
 section "5. Product baselines and deployments, per product and environment"
 for chart in charts/*/; do helm lint "$chart" >/dev/null || fail "helm lint ${chart}"; done
+# Exercise the charts even before the first product is onboarded.
+for env in dev prod; do
+  for size in small medium large; do
+    helm template example charts/product-namespace --set "environment=$env,size=$size" |
+      "${KUBECONFORM[@]}" || fail "baseline $env/$size"
+  done
+done
+helm template example charts/product-project | "${KUBECONFORM[@]}" || fail "product project"
 for product in products/*/product.yaml; do
   [[ -d charts/product-namespace && -d charts/product-project ]] || { fail "${product}: charts/product-namespace and charts/product-project are needed"; break; }
   name="$(basename "$(dirname "$product")")"
@@ -81,9 +93,10 @@ PY
 done
 
 section "6. Policies: prod Kyverno rules against every product's manifests"
+python3 tests/test_guardrails.py -v || fail "guardrail regression tests"
 if [[ ! -d addons/kyverno-policies/overlays/prod ]]; then
-  echo "no policies yet"
-elif have kyverno; then
+  fail "missing production guardrails"
+else
   kustomize build addons/kyverno-policies/overlays/prod > "$WORK/policies.yaml"
   {
     echo "apiVersion: cli.kyverno.io/v1alpha1"
