@@ -3,10 +3,12 @@ kind: ClusterPolicy
 metadata:
   name: require-requests-limits
 spec:
+  admission: true
   validationFailureAction: Enforce
   background: true
   rules:
     - name: containers-have-requests-and-limits
+      skipBackgroundRequests: true
       match:
         any:
           - resources:
