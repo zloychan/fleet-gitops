@@ -15,6 +15,7 @@ spec:
       name: '{{name}}-kyverno-policies'
       annotations:
         argocd.argoproj.io/sync-wave: "7"
+        argocd.argoproj.io/compare-options: "ServerSideDiff=true,IncludeMutationWebhook=true"
       labels:
         environment: '{{environment}}'
         platform-addon: kyverno-policies
