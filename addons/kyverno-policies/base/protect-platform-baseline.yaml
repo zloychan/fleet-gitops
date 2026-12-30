@@ -3,10 +3,12 @@ kind: ClusterPolicy
 metadata:
   name: protect-platform-baseline
 spec:
+  admission: true
   validationFailureAction: Enforce
   background: false
   rules:
     - name: protect-product-resources
+      skipBackgroundRequests: true
       match:
         any:
           - resources:
@@ -38,6 +40,7 @@ spec:
                 operator: AllNotIn
                 value: "{{ request.userInfo.groups || `[]` }}"
     - name: protect-product-namespace
+      skipBackgroundRequests: true
       match:
         any:
           - resources:
