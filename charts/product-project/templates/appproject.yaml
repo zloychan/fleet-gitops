@@ -1,0 +1,31 @@
+# Product manifests are reconciled by the same identity as the baseline.
+# Restrict what the product Application can submit before it reaches admission.
+{{- if or (has .Values.product.name (list "default" "fleet-platform")) (hasPrefix "kube-" .Values.product.name) }}
+{{- fail "reserved project or namespace name" }}
+{{- end }}
+{{- if or (contains "*" .Values.product.repository) (hasPrefix "!" .Values.product.repository) }}
+{{- fail "use one explicit product repository" }}
+{{- end }}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ required "product.name is required" .Values.product.name | quote }}
+  namespace: argocd
+  labels:
+    fleet.gitops/owner: {{ required "product.owner is required" .Values.product.owner | quote }}
+spec:
+  sourceRepos:
+    - {{ required "product.repository is required" .Values.product.repository | quote }}
+  destinations:
+    {{- range .Values.product.environments }}
+    {{- if not (has .environment (list "dev" "prod")) }}{{ fail "unknown workload environment" }}{{ end }}
+    - server: {{ printf "https://%s-control-plane:6443" .environment | quote }}
+      namespace: {{ $.Values.product.name | quote }}
+    {{- end }}
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: rbac.authorization.k8s.io, kind: Role }
+    - { group: rbac.authorization.k8s.io, kind: RoleBinding }

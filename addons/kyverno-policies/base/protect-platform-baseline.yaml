@@ -1,0 +1,55 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: protect-platform-baseline
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: protect-product-resources
+      match:
+        any:
+          - resources:
+              kinds:
+                - v1/ResourceQuota
+                - v1/LimitRange
+                - networking.k8s.io/v1/NetworkPolicy
+                - rbac.authorization.k8s.io/v1/Role
+                - rbac.authorization.k8s.io/v1/RoleBinding
+              operations: [CREATE, UPDATE, DELETE]
+              namespaceSelector:
+                matchLabels:
+                  fleet.gitops/type: product
+      preconditions:
+        all:
+          - key: "{{ request.subResource || '' }}"
+            operator: NotEquals
+            value: status
+      # The two Kind registrations use the same kubeadm admin identity.
+      validate: &platformOnly
+        message: Change the namespace baseline through a reviewed platform PR.
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.userInfo.username || '' }}"
+                operator: NotEquals
+                value: kubernetes-admin
+              - key: kubeadm:cluster-admins
+                operator: AllNotIn
+                value: "{{ request.userInfo.groups || `[]` }}"
+    - name: protect-product-namespace
+      match:
+        any:
+          - resources:
+              kinds: [v1/Namespace]
+              operations: [CREATE, UPDATE, DELETE]
+      # Removing the product label must not remove the protection.
+      preconditions:
+        any:
+          - key: "{{ request.oldObject.metadata.labels.\"fleet.gitops/type\" || '' }}"
+            operator: Equals
+            value: product
+          - key: "{{ request.object.metadata.labels.\"fleet.gitops/type\" || '' }}"
+            operator: Equals
+            value: product
+      validate: *platformOnly

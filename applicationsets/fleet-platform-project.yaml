@@ -6,7 +6,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Manage platform namespaces and the seven Helm add-ons on dev and prod.
+  description: Manage platform namespaces, Helm add-ons and guardrails on dev and prod.
   sourceRepos:
     - https://github.com/zloychan/fleet-gitops.git
     - https://charts.jetstack.io
@@ -250,6 +250,10 @@ spec:
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: "kyverno:cleanup-jobs" }
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: "kyverno:migrate-resources" }
     - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: "kyverno:reports-controller" }
+    # Only the three product guardrails from the Kyverno overlays.
+    - { group: kyverno.io, kind: ClusterPolicy, name: protect-platform-baseline }
+    - { group: kyverno.io, kind: ClusterPolicy, name: require-requests-limits }
+    - { group: kyverno.io, kind: ClusterPolicy, name: disallow-latest-tag }
   # Permit namespaced kinds used by manifests and sync hooks. Helm test Pods are excluded.
   namespaceResourceWhitelist:
     - { group: "", kind: ConfigMap }

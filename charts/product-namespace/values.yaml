@@ -1,0 +1,8 @@
+# Values from product.yaml plus the selected environment and size.
+product:
+  name: example
+  owner: example-team
+  costCenter: cc-0000
+  podSecurity: restricted
+environment: dev
+size: small

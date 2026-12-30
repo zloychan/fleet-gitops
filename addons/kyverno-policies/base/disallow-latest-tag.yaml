@@ -1,0 +1,30 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: require-pinned-image-tag
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchLabels:
+                  fleet.gitops/type: product
+      validate:
+        message: Specify a version tag or an immutable digest. The latest tag is forbidden.
+        foreach:
+          - list: "request.object.spec.[containers, initContainers, ephemeralContainers][]"
+            deny:
+              conditions:
+                any:
+                  # A registry port cannot serve as an image tag.
+                  - key: "{{ regex_match(':[a-zA-Z0-9_][a-zA-Z0-9_.-]*$', element.image) }}"
+                    operator: Equals
+                    value: false
+                  - key: "{{ regex_match(':latest(@|$)', element.image) }}"
+                    operator: Equals
+                    value: true
