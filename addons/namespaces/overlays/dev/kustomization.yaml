@@ -5,11 +5,3 @@ labels:
   - pairs:
       environment: dev
       managed-by: argocd
-
-patches:
-  - patch: |-
-      $patch: delete
-      apiVersion: v1
-      kind: Namespace
-      metadata:
-        name: observability-agents
