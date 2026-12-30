@@ -73,7 +73,27 @@ spec:
                   repoURL: https://kyverno.github.io/kyverno
                   targetRevision: 3.2.6
                   syncWave: "6"
-                  values: ""
+                  values: |-
+                    # The chart calls /bin/bash in both hooks and cleanup jobs.
+                    # Pin the tested linux/amd64 build (kubectl v1.38.0).
+                    policyReportsCleanup:
+                      image: &kubectlImage
+                        registry: cgr.dev
+                        repository: chainguard/kubectl
+                        tag: "latest-dev@sha256:9ea59a41a0da666ed78312b7bed5aa57d61b12098cfe85376236fa87f2810a6e"
+                    webhooksCleanup:
+                      image: *kubectlImage
+                    cleanupJobs:
+                      admissionReports:
+                        image: *kubectlImage
+                      clusterAdmissionReports:
+                        image: *kubectlImage
+                      ephemeralReports:
+                        image: *kubectlImage
+                      clusterEphemeralReports:
+                        image: *kubectlImage
+                      updateRequests:
+                        image: *kubectlImage
   template:
     metadata:
       name: '{{ .name }}-{{ .addon }}'
