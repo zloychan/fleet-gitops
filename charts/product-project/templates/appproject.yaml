@@ -1,31 +1,56 @@
-# Product manifests are reconciled by the same identity as the baseline.
-# Restrict what the product Application can submit before it reaches admission.
-{{- if or (has .Values.product.name (list "default" "fleet-platform")) (hasPrefix "kube-" .Values.product.name) }}
-{{- fail "reserved project or namespace name" }}
+{{- $p := .Values.product -}}
+{{- if or (not (regexMatch "^[a-z]([-a-z0-9]{0,28}[a-z0-9])?$" $p.name)) (hasPrefix "fleet-" $p.name) (hasPrefix "kube-" $p.name) (has $p.name (list "argocd" "default")) }}
+{{- fail "invalid or reserved project name" }}
 {{- end }}
-{{- if or (contains "*" .Values.product.repository) (hasPrefix "!" .Values.product.repository) }}
-{{- fail "use one explicit product repository" }}
+{{- if ne $p.repository "https://github.com/zloychan/fleet-gitops.git" }}
+{{- fail "only the fleet repository is allowed" }}
+{{- end }}
+{{- define "product.destinations" -}}
+{{- range .Values.product.environments }}
+{{- range required "unknown workload environment" (index $.Values.servers .environment) }}
+- server: {{ . | quote }}
+  namespace: {{ $.Values.product.name | quote }}
+{{- end }}
+{{- end }}
 {{- end }}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
-  name: {{ required "product.name is required" .Values.product.name | quote }}
+  name: {{ $p.name | quote }}
   namespace: argocd
   labels:
-    fleet.gitops/owner: {{ required "product.owner is required" .Values.product.owner | quote }}
+    fleet.gitops/owner: {{ required "product.owner is required" $p.owner | quote }}
 spec:
   sourceRepos:
-    - {{ required "product.repository is required" .Values.product.repository | quote }}
+    - {{ $p.repository | quote }}
   destinations:
-    {{- range .Values.product.environments }}
-    {{- if not (has .environment (list "dev" "prod")) }}{{ fail "unknown workload environment" }}{{ end }}
-    - server: {{ printf "https://%s-control-plane:6443" .environment | quote }}
-      namespace: {{ $.Values.product.name | quote }}
-    {{- end }}
+    {{- include "product.destinations" . | trim | nindent 4 }}
   clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: apps, kind: Deployment }
+    - { group: "", kind: Service }
   namespaceResourceBlacklist:
     - { group: "", kind: ResourceQuota }
     - { group: "", kind: LimitRange }
     - { group: networking.k8s.io, kind: NetworkPolicy }
     - { group: rbac.authorization.k8s.io, kind: Role }
+    - { group: rbac.authorization.k8s.io, kind: RoleBinding }
+---
+# Platform-only baseline. Never assign this project to a workload Application.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: fleet-platform-{{ $p.name }}
+  namespace: argocd
+spec:
+  sourceRepos:
+    - {{ $p.repository | quote }}
+  destinations:
+    {{- include "product.destinations" . | trim | nindent 4 }}
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace, name: {{ $p.name | quote }} }
+  namespaceResourceWhitelist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
     - { group: rbac.authorization.k8s.io, kind: RoleBinding }

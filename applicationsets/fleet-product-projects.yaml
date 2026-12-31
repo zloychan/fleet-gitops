@@ -1,0 +1,18 @@
+# Do not give the add-on sources in fleet-platform access to the Argo CD namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: fleet-product-projects
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Provision product projects from the reviewed fleet repository.
+  sourceRepos:
+    - https://github.com/zloychan/fleet-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: argoproj.io, kind: AppProject }

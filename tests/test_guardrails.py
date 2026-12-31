@@ -113,7 +113,12 @@ class Guardrails(unittest.TestCase):
             ])
 
     def test_product_project(self):
-        project, = documents("helm", "template", "demo", "charts/product-project")
+        project, baseline = documents("helm", "template", "demo", "charts/product-project")
+        self.assertEqual(baseline["spec"]["clusterResourceWhitelist"],
+                         [{"group": "", "kind": "Namespace", "name": "example"}])
+        self.assertEqual(project["spec"]["destinations"], baseline["spec"]["destinations"])
+        self.assertEqual(project["spec"]["namespaceResourceWhitelist"],
+                         [{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}])
         self.assertEqual(project["spec"]["clusterResourceWhitelist"], [])
         denied = {(rule["group"], rule["kind"]) for rule in project["spec"]["namespaceResourceBlacklist"]}
         for arg in ("product.name=default", "product.repository=*"):
@@ -131,6 +136,12 @@ class Guardrails(unittest.TestCase):
                 p = subprocess.run(["helm", "template", "example", "charts/product-namespace", "--set", arg],
                                    capture_output=True)
                 self.assertNotEqual(p.returncode, 0)
+
+    def test_platform_can_create_baseline(self):
+        for env in ("dev", "prod"):
+            for obj in self.objects:
+                with self.subTest(env=env, resource=obj["metadata"]["name"]):
+                    self.check_admission(obj, {BASELINE: "pass"}, env=env, user=ADMIN)
 
     def test_protected_objects(self):
         for obj in self.objects:

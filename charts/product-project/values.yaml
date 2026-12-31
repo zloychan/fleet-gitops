@@ -1,6 +1,13 @@
+# Trusted destinations for project generation. CI checks these against clusters/*.yaml.
+servers:
+  dev:
+    - https://dev-control-plane:6443
+  prod:
+    - https://prod-control-plane:6443
+
 product:
   name: example
   owner: example-team
-  repository: https://github.com/example/example-deployment.git
+  repository: https://github.com/zloychan/fleet-gitops.git
   environments:
     - environment: dev

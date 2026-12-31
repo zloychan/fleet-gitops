@@ -35,7 +35,9 @@ if have yamllint; then
 fi
 
 section "2. Fleet rules: inventory, products, ownership, generated Applications"
-python3 scripts/fleet_check.py --quiet || fail "fleet_check.py (run it without --quiet for the full report)"
+# Stop before consuming any paths from an invalid declaration.
+python3 scripts/fleet_check.py --quiet
+python3 -m unittest discover -s tests -p 'test_products.py' -v
 
 section "3. Argo CD manifests (root app, ApplicationSets, AppProject)"
 argo=()
@@ -83,11 +85,20 @@ PY
     "${KUBECONFORM[@]}" "$WORK/${name}-${env}-baseline.yaml" >/dev/null || fail "${name} ${env}: baseline schema"
     if [[ -d "${path}/${env}" ]]; then
       kustomize build "${path}/${env}" > "$WORK/${name}-${env}-app.yaml" || { fail "${path}/${env}: kustomize build"; continue; }
-      "${KUBECONFORM[@]}" -ignore-missing-schemas "$WORK/${name}-${env}-app.yaml" >/dev/null || fail "${path}/${env}: schema"
-      # Everything must land in the product's namespace (the AppProject enforces it too).
-      if grep -E '^  namespace: ' "$WORK/${name}-${env}-app.yaml" | grep -vqE "^  namespace: ${name}\$"; then
-        fail "${path}/${env}: resources outside namespace ${name}"
-      fi
+      "${KUBECONFORM[@]}" "$WORK/${name}-${env}-app.yaml" >/dev/null || fail "${path}/${env}: schema"
+      # Require an explicit namespace so the local Kyverno namespaceSelector is effective.
+      python3 - "$WORK/${name}-${env}-app.yaml" "$name" <<'PY'
+import sys, yaml
+file, name = sys.argv[1:]
+docs = [obj for obj in yaml.safe_load_all(open(file)) if obj]
+if not docs:
+    sys.exit(f"{file}: empty workload")
+for obj in docs:
+    if (obj["apiVersion"], obj["kind"]) not in {("apps/v1", "Deployment"), ("v1", "Service")}:
+        sys.exit(f"{file}: {obj['kind']} outside the product AppProject allowlist")
+    if obj["metadata"].get("namespace") != name:
+        sys.exit(f"{file}: set namespace to {name} in the overlay")
+PY
     fi
   done < "$WORK/envs"
 done
