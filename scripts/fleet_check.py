@@ -113,8 +113,7 @@ def check_repo_urls(repo_url: str) -> None:
     Argo CD reads someone else's Git and your pushes change nothing."""
     if not repo_url or norm_url(repo_url) == REFERENCE:
         return
-    for f in sorted([ROOT / "root-app.yaml", *(ROOT / "applicationsets").glob("*.yaml"),
-                     *(ROOT / "products").glob("*/product.yaml")]):
+    for f in sorted([ROOT / "root-app.yaml", *(ROOT / "applicationsets").glob("*.yaml")]):
         if f.exists() and REFERENCE in f.read_text().lower():
             err(f"{f.relative_to(ROOT)}: still points at {REFERENCE}; run scripts/set-repo-url.sh")
 
@@ -156,11 +155,57 @@ def owner_rule(path: str, rules) -> tuple[str, list[str]]:
     return found
 
 
+def check_deployment(folder: Path, *, base=False) -> None:
+    """Only local YAML and the product's shared base may feed an overlay."""
+    file = folder / "kustomization.yaml"
+    rel = file.relative_to(ROOT)
+    if not file.is_file():
+        err(f"{rel} does not exist")
+        return
+    config = load_yaml(file)
+    if not isinstance(config, dict) or not isinstance(config.get("resources"), list) or not config["resources"]:
+        err(f"{rel}: expected a non-empty resources list")
+        return
+    # Limit the supported Kustomize inputs. Remote bases, external components,
+    # generators, file patches and sibling overlays evade path-based review.
+    allowed = {"apiVersion", "kind", "namespace", "resources", "images", "replicas", "patches", "labels"}
+    if set(config) - allowed:
+        err(f"{rel}: unsupported Kustomize fields {sorted(set(config) - allowed)}")
+    patches = config.get("patches", [])
+    if not isinstance(patches, list) or any(
+        not isinstance(p, dict) or not isinstance(p.get("patch"), str) or set(p) - {"patch", "target", "options"}
+        for p in patches
+    ):
+        err(f"{rel}: use inline patches only")
+    for resource in config["resources"]:
+        if resource == "../base" and not base:
+            check_deployment(folder.parent / "base", base=True)
+        elif not isinstance(resource, str) or not re.fullmatch(r"[A-Za-z0-9_-]+[.]ya?ml", resource):
+            err(f"{rel}: expected a local YAML file or ../base, got {resource!r}")
+        elif not (folder / resource).is_file():
+            err(f"{rel}: missing resource {resource}")
+
+
 def load_products(inv: dict[str, dict], repo_url: str) -> dict[str, dict]:
-    if not (ROOT / "products" / "schema.json").exists():
-        return {}
-    schema = json.loads((ROOT / "products" / "schema.json").read_text())
+    for tree in ("products", "product-deployments"):
+        directory = ROOT / tree
+        if directory.is_symlink() or any(f.is_symlink() for f in directory.rglob("*")):
+            err(f"{tree}: symlinks are not supported")
+            return {}
+    if any((ROOT / "product-deployments").rglob(".argocd-source*.yaml")):
+        err("product-deployments: Argo CD source overrides are not allowed")
+    schema = json.loads((ROOT / "products/schema.json").read_text())
+    jsonschema.Draft202012Validator.check_schema(schema)
     validator = jsonschema.Draft202012Validator(schema)
+    for file in (ROOT / "products").rglob("product.yaml"):
+        if len(file.relative_to(ROOT).parts) != 3:
+            err(f"{file.relative_to(ROOT)}: expected products/<name>/product.yaml")
+    servers = load_yaml(ROOT / "charts/product-project/values.yaml")["servers"]
+    expected = {}
+    for cluster in inv.values():
+        expected.setdefault(str(cluster.get("environment")), []).append(str(cluster.get("server")))
+    if {k: sorted(v) for k, v in expected.items()} != {k: sorted(v) for k, v in servers.items()}:
+        err("charts/product-project/values.yaml: server allowlist must match clusters/*.yaml by environment")
     envs_in_fleet = {str(c.get("environment")) for c in inv.values()}
     codeowners = load_codeowners()
     products: dict[str, dict] = {}
@@ -168,6 +213,7 @@ def load_products(inv: dict[str, dict], repo_url: str) -> dict[str, dict]:
         rel = f.relative_to(ROOT)
         doc = load_yaml(f)
         if doc is None:
+            err(f"{rel}: empty or invalid declaration")
             continue
         schema_errors = sorted(validator.iter_errors(doc), key=lambda e: list(e.path))
         for e in schema_errors:
@@ -181,6 +227,9 @@ def load_products(inv: dict[str, dict], repo_url: str) -> dict[str, dict]:
             err(f"{rel}: product.name '{name}' must match the folder name '{f.parent.name}'")
         if name in products:
             err(f"{rel}: duplicate product name '{name}'")
+        if p["repository"] != repo_url or p["path"] != f"product-deployments/{name}":
+            err(f"{rel}: use the fleet repository and product-deployments/{name}")
+            continue
         seen = set()
         for e in p["environments"]:
             env = e["environment"]
@@ -190,17 +239,17 @@ def load_products(inv: dict[str, dict], repo_url: str) -> dict[str, dict]:
             if env not in envs_in_fleet:
                 err(f"{rel}: environment '{env}' matches no cluster "
                     f"(clusters/*.yaml environments: {', '.join(sorted(envs_in_fleet))})")
-            if norm_url(p["repository"]) == norm_url(repo_url):
-                cfg = ROOT / p["path"] / env
-                if not (cfg / "kustomization.yaml").exists():
-                    err(f"{rel}: {p['path']}/{env}/kustomization.yaml does not exist")
-        if norm_url(p["repository"]) == norm_url(repo_url):
-            for folder in (f"products/{name}/", f"{p['path'].rstrip('/')}/"):
-                pattern, owners = owner_rule(folder, codeowners)
-                teams = [o for o in owners if "/" in o]
-                if pattern in ("", "*") or (teams and not any(t.lower().endswith("/" + p["owner"].lower()) for t in teams)):
-                    err(f"{rel}: .github/CODEOWNERS needs a rule giving /{folder} to the owner "
-                        f"'{p['owner']}' (currently: {' '.join(owners) or 'nobody'} via '{pattern or 'no rule'}')")
+                continue
+            check_deployment(ROOT / p["path"] / env)
+        for folder in (f"products/{name}/", f"{p['path']}/"):
+            # Check the effective rule too: a later file-specific rule can reset ownership.
+            files = [path.relative_to(ROOT).as_posix() for path in (ROOT / folder).rglob("*") if path.is_file()]
+            for path in [folder, *files]:
+                pattern, owners = owner_rule(path, codeowners)
+                # This is a personal account. The Kubernetes group is not a GitHub team.
+                if pattern != "/" + folder or "@zloychan" not in owners:
+                    err(f"{rel}: .github/CODEOWNERS needs an explicit owner for /{folder} (check {path})")
+                    break
         products[name] = doc
     return products
 
@@ -382,6 +431,8 @@ def simulate(inv: dict) -> list[dict]:
             except ValueError as e:
                 err(str(e))
     seen: dict[str, str] = {}
+    if (ROOT / "root-app.yaml").exists():
+        seen[load_yaml(ROOT / "root-app.yaml")["metadata"]["name"]] = "root-app.yaml"
     for a in apps:
         if a["name"] in seen:
             err(f"duplicate Application name '{a['name']}' from {a['from']} and {seen[a['name']]}")
@@ -501,6 +552,10 @@ def main() -> int:
     check_repo_urls(repo_url)
     inv = load_inventory()
     products = load_products(inv, repo_url)
+    if errors:
+        for problem in errors:
+            print(f"FAIL {problem}", file=sys.stderr)
+        return 1
     apps = simulate(inv)
     if args.affected:
         files = [line.strip() for line in sys.stdin if line.strip()]

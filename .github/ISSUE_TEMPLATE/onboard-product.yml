@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         This request becomes a pull request that adds `products/<name>/product.yaml`
-        (see `products/checkout/` for an example). You can open that PR yourself
+        (see `products/README.md` for an example). You can open that PR yourself
         and reference this issue with `Closes #<this issue>`.
   - type: input
     id: name
@@ -21,7 +21,7 @@ body:
     id: owner
     attributes:
       label: Owning team
-      description: The team that gets edit access to the namespaces and owns the config in CODEOWNERS.
+      description: The team that gets view access to the namespaces and owns the config in CODEOWNERS.
       placeholder: team-catalog
     validations:
       required: true

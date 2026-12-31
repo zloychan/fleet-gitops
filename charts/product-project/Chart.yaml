@@ -1,5 +1,5 @@
 apiVersion: v2
 name: product-project
-description: Argo CD AppProject that fences one product's Applications
+description: Isolated workload and platform baseline projects for one product
 type: application
 version: 1.0.0

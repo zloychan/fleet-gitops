@@ -1,0 +1,41 @@
+# One hub Application provisions the workload and baseline projects together.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: product-projects
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/zloychan/fleet-gitops.git
+        revision: main
+        files:
+          - path: products/*/product.yaml
+  template:
+    metadata:
+      name: 'product-{{ .product.name }}-project'
+      labels:
+        fleet.gitops/product: '{{ .product.name }}'
+        fleet.gitops/owner: '{{ .product.owner }}'
+        fleet.gitops/layer: product-baseline
+    spec:
+      project: fleet-product-projects
+      source:
+        repoURL: https://github.com/zloychan/fleet-gitops.git
+        targetRevision: main
+        path: charts/product-project
+        helm:
+          releaseName: 'product-{{ .product.name }}'
+          values: |-
+            product: {{ .product | toJson }}
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argocd
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
