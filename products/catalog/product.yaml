@@ -1,0 +1,16 @@
+apiVersion: platform.platformengr.io/v1alpha1
+kind: Product
+product:
+  name: catalog
+  description: Web shop catalog service
+  owner: team-catalog
+  costCenter: cc-4712
+  request: https://github.com/zloychan/fleet-gitops/issues/23
+  repository: https://github.com/zloychan/fleet-gitops.git
+  path: product-deployments/catalog
+  podSecurity: restricted
+  environments:
+    - environment: dev
+      size: small
+    - environment: prod
+      size: medium

@@ -13,3 +13,6 @@
 # changes additionally wait for the "production" environment approval
 # (.github/workflows/production-gate.yaml).
 /product-deployments/checkout/  @zloychan
+
+/products/catalog/              @zloychan
+/product-deployments/catalog/   @zloychan
